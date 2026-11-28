@@ -346,6 +346,7 @@ input[type=text],input[type=tel]{font:500 1rem var(--body);padding:11px 12px;bor
 const SHOP_WHATSAPP = "27695412295";   // your WhatsApp number in international format, no + or spaces
 const STAMPS_FOR_FREE = 8;
 /* Trading hours (confirmed by owner). 0 = Sunday ... 6 = Saturday. null = closed that day. */
+var shopOpen = true; /* no orders or payments while closed */
 const HOURS = {1:["11:00","20:00"],2:["11:00","20:00"],3:["11:00","20:00"],4:["11:00","20:00"],5:["11:00","21:00"],6:["10:00","21:00"],0:null};
 const LOCATION = "19967 Asazani, Izinyoka";            // where you trade from
 const MAPS_URL = "https://maps.app.goo.gl/KAYNXmba4oXYpnzZ8";                 // paste a Google Maps link here to show the map button
@@ -498,6 +499,7 @@ function update(){
   $("#card-amt").textContent = rand(r.total);
   $("#eft-amt").textContent = rand(r.total);
   $("#count").textContent = r.count + (r.count===1?" item":" items");
+  if (!shopOpen){ send.setAttribute("aria-disabled","true"); send.href = "#"; return; }
   send.removeAttribute("aria-disabled");
   send.href = "https://wa.me/" + SHOP_WHATSAPP + "?text=" + encodeURIComponent(r.m);
 }
@@ -513,17 +515,16 @@ function saNow(){
 const toMin = t => { const [h,m] = t.split(":").map(Number); return h*60+m; };
 /* Waiting times (minutes) */
 const READY_MIN = {collect:30, delivery:60};
-let shopOpen = true;
 function setEta(){
   const el = $("#eta"); if (!el) return;
-  el.textContent = !shopOpen ? "⏰ Pre-order for later"
+  el.textContent = !shopOpen ? "⏰ Closed right now · no orders until we open"
     : $("#mode-deliver").checked ? "🚚 Delivery in ~" + READY_MIN.delivery + " min"
     : "🏃 Ready in ~" + READY_MIN.collect + " min";
 }
 function renderStatus(){
   const {day, mins} = saNow(), h = HOURS[day], el = $("#status");
   let open = h && mins >= toMin(h[0]) && mins < toMin(h[1]);
-  shopOpen = !!open; setEta();
+  shopOpen = !!open; setEta(); update();
   if (open){ el.textContent = "Open now · until " + h[1]; el.className = "status"; }
   else {
     let msg = "Closed now";
@@ -532,7 +533,7 @@ function renderStatus(){
     el.textContent = msg; el.className = "status closed";
   }
   el.hidden = false;
-  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Pre-order on WhatsApp";
+  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Closed · " + el.textContent.replace(/^Closed now · /,"");
   const rows = [1,2,3,4,5,6,0].map(d=>`<tr class="${d===day?"today":""}"><td>${DAYS[d]}</td><td>${HOURS[d] ? HOURS[d][0]+" – "+HOURS[d][1] : "Closed"}</td></tr>`).join("");
   $("#hours").innerHTML = rows;
   const sp = SPECIALS[day] || EVERYDAY_SPECIAL;
@@ -586,6 +587,7 @@ function resetInvoice(msg){
   $("#inv-qr").innerHTML = "";
 }
 async function makeInvoice(){
+  if (!shopOpen){ toast("Sorry, we're closed right now"); return; }
   const r = buildMessage();
   if (!r){ $("#inv-msg").textContent = "Add something from the menu first."; return; }
   const btn = $("#inv-make"); btn.disabled = true; btn.textContent = "Creating invoice…";
@@ -636,6 +638,7 @@ $("#inv-copy").onclick = () => invoice && copyText(invoice.pr, $("#inv-sats"), "
 const NTFY_TOPIC = "combosfries-srhio2jdx3fne5t2";
 let lastAlert = "";
 $("#send").addEventListener("click", () => {
+  if (!shopOpen) return;
   const r = buildMessage(); if (!r) return;
   if (r.m === lastAlert) return;            // don't alert twice for the same order
   lastAlert = r.m;
@@ -666,6 +669,7 @@ function restoreCart(){
   return true;
 }
 $("#card-pay").onclick = async () => {
+  if (!shopOpen){ toast("Sorry, we're closed right now"); return; }
   const r = buildMessage();
   if (!r){ $("#card-msg").textContent = "Add something from the menu first."; return; }
   const cname = $("#c-name").value.trim(), cphone = $("#c-phone").value.trim();

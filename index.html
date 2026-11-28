@@ -161,6 +161,8 @@ input[type=text],input[type=tel]{font:500 1rem var(--body);padding:11px 12px;bor
 .status.closed{background:color-mix(in srgb,var(--chilli) 14%,transparent);color:var(--chilli)}
 .special{background:var(--ink);color:var(--paper);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
 .special p{margin:0;font-weight:600}
+.special.holiday{background:var(--chilli)}
+.special.holiday .sp-tag{color:var(--paper)}
 .sp-tag{font-family:var(--display);color:var(--gold);text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}
 .info{display:flex;flex-direction:column;gap:12px;border-top:2px dashed var(--line);padding-top:18px;margin-top:8px}
 .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}
@@ -195,6 +197,7 @@ input[type=text],input[type=tel]{font:500 1rem var(--body);padding:11px 12px;bor
 
   <!-- ORDER -->
   <section id="view-order" style="display:flex;flex-direction:column;gap:18px">
+    <div class="special holiday" id="holiday" hidden><span class="sp-tag">🎄 Holiday closing</span><p id="holiday-text"></p></div>
     <div class="special" id="special" hidden><span class="sp-tag" id="special-tag">Today's special</span><p id="special-text"></p></div>
     <div class="promo">
       <b>9th<br>free</b>
@@ -347,6 +350,8 @@ const SHOP_WHATSAPP = "27695412295";   // your WhatsApp number in international 
 const STAMPS_FOR_FREE = 8;
 /* Trading hours (confirmed by owner). 0 = Sunday ... 6 = Saturday. null = closed that day. */
 var shopOpen = true; /* no orders or payments while closed */
+/* Holiday closures (dates in YYYY-MM-DD, both days included). The notice shows from now until the last day. */
+const CLOSURES = [{from:"2026-12-18", to:"2027-01-04"}];
 const HOURS = {1:["11:00","20:00"],2:["11:00","20:00"],3:["11:00","20:00"],4:["11:00","20:00"],5:["11:00","21:00"],6:["10:00","21:00"],0:null};
 const LOCATION = "19967 Asazani, Izinyoka";            // where you trade from
 const MAPS_URL = "https://maps.app.goo.gl/KAYNXmba4oXYpnzZ8";                 // paste a Google Maps link here to show the map button
@@ -510,7 +515,8 @@ const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Satur
 function saNow(){
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Johannesburg",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
   const day = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday);
-  return {day, mins: (+p.hour)*60 + (+p.minute)};
+  const date = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Johannesburg"}).format(new Date());
+  return {day, mins: (+p.hour)*60 + (+p.minute), date};
 }
 const toMin = t => { const [h,m] = t.split(":").map(Number); return h*60+m; };
 /* Waiting times (minutes) */
@@ -521,22 +527,36 @@ function setEta(){
     : $("#mode-deliver").checked ? "🚚 Delivery in ~" + READY_MIN.delivery + " min"
     : "🏃 Ready in ~" + READY_MIN.collect + " min";
 }
+const addDays = (ds, n) => { const d = new Date(ds+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const closureOn = ds => CLOSURES.find(c => ds >= c.from && ds <= c.to);
+const niceDate = ds => new Date(ds+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+function renderHoliday(today){
+  const c = CLOSURES.find(c => today <= c.to), el = $("#holiday");
+  if (!c){ el.hidden = true; return; }
+  let back = addDays(c.to,1); while (!HOURS[new Date(back+"T12:00:00Z").getUTCDay()]) back = addDays(back,1);
+  const during = today >= c.from;
+  $("#holiday-text").textContent = (during ? "We're closed for the holidays" : "We'll be closed for the holidays from " + niceDate(c.from) + " to " + niceDate(c.to))
+    + ". We're back on " + niceDate(back) + " at " + HOURS[new Date(back+"T12:00:00Z").getUTCDay()][0] + ". Thank you for your support this year, and happy holidays! 🍟";
+  el.hidden = false;
+}
 function renderStatus(){
-  const {day, mins} = saNow(), h = HOURS[day], el = $("#status");
+  const {day, mins, date} = saNow(), h = closureOn(date) ? null : HOURS[day], el = $("#status");
+  renderHoliday(date);
   let open = h && mins >= toMin(h[0]) && mins < toMin(h[1]);
   shopOpen = !!open; setEta(); update();
   if (open){ el.textContent = "Open now · until " + h[1]; el.className = "status"; }
   else {
     let msg = "Closed now";
+    if (closureOn(date)) msg = "Closed for the holidays";
     if (h && mins < toMin(h[0])) msg += " · opens today " + h[0];
-    else for (let i=1;i<=7;i++){ const d=(day+i)%7; if (HOURS[d]){ msg += " · opens " + (i===1?"tomorrow":DAYS[d]) + " " + HOURS[d][0]; break; } }
+    else for (let i=1;i<=60;i++){ const ds=addDays(date,i), d=(day+i)%7; if (HOURS[d] && !closureOn(ds)){ msg += " · opens " + (i===1?"tomorrow":i<7?DAYS[d]:DAYS[d]+" "+new Date(ds+"T12:00:00Z").getUTCDate()+" "+new Date(ds+"T12:00:00Z").toLocaleDateString("en-GB",{month:"long",timeZone:"UTC"})) + " " + HOURS[d][0]; break; } }
     el.textContent = msg; el.className = "status closed";
   }
   el.hidden = false;
-  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Closed · " + el.textContent.replace(/^Closed now · /,"");
+  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Closed · " + el.textContent.replace(/^Closed (now|for the holidays) · /,"");
   const rows = [1,2,3,4,5,6,0].map(d=>`<tr class="${d===day?"today":""}"><td>${DAYS[d]}</td><td>${HOURS[d] ? HOURS[d][0]+" – "+HOURS[d][1] : "Closed"}</td></tr>`).join("");
   $("#hours").innerHTML = rows;
-  const sp = SPECIALS[day] || EVERYDAY_SPECIAL;
+  const sp = closureOn(date) ? "" : (SPECIALS[day] || EVERYDAY_SPECIAL);
   $("#special").hidden = !sp; $("#special-text").textContent = sp || "";
   $("#special-tag").textContent = SPECIALS[day] ? DAYS[day] + " special" : "Special";
 }

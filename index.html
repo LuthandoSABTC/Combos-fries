@@ -663,7 +663,7 @@ function renderStatus(){
     el.textContent = msg; el.className = "status closed";
   }
   el.hidden = false;
-  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Closed · " + el.textContent.replace(/^Closed (now|for the holidays) · /,"");
+  const send = $("#send"); send.textContent = open ? "Send on WhatsApp" : "Closed";
   const rows = [1,2,3,4,5,6,0].map(d=>`<tr class="${d===day?"today":""}"><td>${DAYS[d]}</td><td>${HOURS[d] ? HOURS[d][0]+" – "+HOURS[d][1] : "Closed"}</td></tr>`).join("");
   $("#hours").innerHTML = rows;
   const sp = closureOn(date) ? "" : (SPECIALS[day] || EVERYDAY_SPECIAL);

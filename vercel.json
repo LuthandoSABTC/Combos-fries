@@ -1,0 +1,10 @@
+{
+  "redirects": [
+    {
+      "source": "/((?!api/).*)",
+      "has": [{ "type": "host", "value": "combos-fries.vercel.app" }],
+      "destination": "https://www.combosfries.co.za/$1",
+      "permanent": true
+    }
+  ]
+}
